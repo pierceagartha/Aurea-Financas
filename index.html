@@ -422,6 +422,28 @@ function vDash(){
   </div>`;
 }
 
+/* busca aproximada: ignora acento, maiúsculas e pontuação, acha 'iphone15' em 'iPhone 15 (3/18)'
+   e tolera erros de digitação (iphne, celualr). Todas as palavras digitadas precisam casar. */
+const words=s=>norm(s).replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(Boolean);
+function lev(a,b){const m=a.length,n=b.length;let prev=Array.from({length:n+1},(_,j)=>j);
+  for(let i=1;i<=m;i++){const cur=[i];for(let j=1;j<=n;j++)cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=cur}return prev[n]}
+function fuzzyMatch(q,hay){
+  const qw=words(q);if(!qw.length)return true;
+  const hw=words(hay),hj=hw.join('');
+  return qw.every(w=>{
+    if(hj.includes(w))return true;
+    if(w.length<4||/\d/.test(w))return false; // números pedem correspondência exata (15 ≠ 14)
+    const tol=w.length>=6?2:1;
+    return hw.some(h=>(Math.abs(h.length-w.length)<=tol&&lev(w,h)<=tol)||(h.length>w.length&&lev(w,h.slice(0,w.length))<=tol));
+  })}
+/* resumo de parcelas: reconhece "(3/18)", "parcela 3/18" ou "parcela 3 de 18" nos nomes encontrados */
+function parcelSummary(a){
+  const re=/(?:\(\s*|parcela\s*)(\d{1,3})\s*(?:\/|de)\s*(\d{1,3})\s*\)?/i,found=[];
+  a.forEach(t=>{const m=t.name.match(re);if(m&&+m[1]>=1&&+m[1]<=+m[2])found.push({n:+m[1],m:+m[2],v:t.amount})});
+  if(found.length<1)return '';
+  const total=found[0].m;if(found.some(x=>x.m!==total))return '';
+  const ns=[...new Set(found.map(x=>x.n))],last=Math.max(...ns),avg=sum(found.map(x=>x.v))/found.length,rest=total-last;
+  return `<div class="card" style="margin-bottom:14px;padding:14px 18px"><div class="eyebrow">Parcelas encontradas</div><div style="margin-top:6px"><b>${ns.length}</b> lançada${ns.length>1?'s':''} · última <b>${last}/${total}</b> · ${rest>0?`restam <b>${rest}</b> (≈ ${brl(rest*avg)} no valor médio de ${brl(avg)})`:'<b class="in">todas pagas</b>'}</div></div>`}
 function filtered(){
   const f=state.f;let a=S.tx.slice();
   if(f.period==='month')a=a.filter(t=>t.date.startsWith(state.month));
@@ -430,7 +452,7 @@ function filtered(){
   else if(f.period==='custom'){if(f.from)a=a.filter(t=>t.date>=f.from);if(f.to)a=a.filter(t=>t.date<=f.to)}
   if(f.type)a=a.filter(t=>t.type===f.type);if(f.cats.length)a=a.filter(t=>f.cats.includes(t.cat||'_none'));
   if(f.show==='in')a=a.filter(t=>!t.ex);else if(f.show==='out')a=a.filter(t=>t.ex);
-  if(f.q){const q=norm(f.q);a=a.filter(t=>norm(t.name).includes(q)||norm(cat(t.cat).name).includes(q))}
+  if(f.q.trim())a=a.filter(t=>fuzzyMatch(f.q,t.name+' '+cat(t.cat).name));
   const mn=parseMoney(f.min),mx=parseMoney(f.max);if(!isNaN(mn))a=a.filter(t=>t.amount>=mn);if(!isNaN(mx))a=a.filter(t=>t.amount<=mx);
   return a.sort((x,y)=>y.date.localeCompare(x.date));
 }
@@ -438,12 +460,12 @@ function txListHTML(){
   const a=filtered();if(!a.length)return `<div class="card"><div class="empty">Nenhum lançamento encontrado.</div></div>`;
   const cnt=a.filter(t=>!t.ex),exc=a.filter(t=>t.ex),i=tot(inc(cnt)),o=tot(exp(cnt));let last='',h='';
   a.forEach(t=>{if(t.date!==last){last=t.date;h+=`<div class="daysep">${dLabel(t.date)}</div>`}h+=item(t)});
-  return `<div class="grid g3 keep" style="margin-bottom:14px"><div class="card kpi sm"><div class="eyebrow">Receitas</div><div class="v num in">${brl(i)}</div></div><div class="card kpi sm"><div class="eyebrow">Gastos</div><div class="v num out">${brl(o)}</div></div><div class="card kpi sm"><div class="eyebrow">Resultado · ${a.length}</div><div class="v num">${brl(i-o)}</div></div></div>${exc.length?`<div class="sub" style="margin:-4px 2px 12px">Os totais não incluem ${exc.length} lançamento${exc.length>1?'s':''} marcado${exc.length>1?'s':''} como fora dos cálculos (${brl(sum(exc.map(t=>t.amount)))}).</div>`:''}<div class="card"><div class="list">${h}</div></div>`;
+  return `<div class="grid g3 keep" style="margin-bottom:14px"><div class="card kpi sm"><div class="eyebrow">Receitas</div><div class="v num in">${brl(i)}</div></div><div class="card kpi sm"><div class="eyebrow">Gastos</div><div class="v num out">${brl(o)}</div></div><div class="card kpi sm"><div class="eyebrow">Resultado · ${a.length}</div><div class="v num">${brl(i-o)}</div></div></div>${state.f.q.trim()?parcelSummary(a):''}${exc.length?`<div class="sub" style="margin:-4px 2px 12px">Os totais não incluem ${exc.length} lançamento${exc.length>1?'s':''} marcado${exc.length>1?'s':''} como fora dos cálculos (${brl(sum(exc.map(t=>t.amount)))}).</div>`:''}<div class="card"><div class="list">${h}</div></div>`;
 }
 function vTx(){
   const f=state.f;
   return `<div class="filters b">
-   <input class="f" id="fq" placeholder="Buscar por nome ou categoria…" value="${esc(f.q)}">
+   <input class="f" id="fq" placeholder="Buscar (aceita nome aproximado)…" value="${esc(f.q)}">
    <select class="f" id="ft"><option value="">Todos os tipos</option><option value="out" ${f.type==='out'?'selected':''}>Gastos</option><option value="in" ${f.type==='in'?'selected':''}>Receitas</option></select>
    <button type="button" class="fbtn" data-act="pickcats">${f.cats.length?(f.cats.length===1?esc(cat(f.cats[0]==='_none'?'':f.cats[0]).name):f.cats.length+' categorias'):'Categorias'}</button>
    <select class="f" id="fp">${[['month','Mês selecionado'],['3m','Últimos 3 meses'],['year','Este ano'],['all','Tudo'],['custom','Personalizado']].map(([k,l])=>`<option value="${k}" ${f.period===k?'selected':''}>${l}</option>`).join('')}</select>
