@@ -1,5 +1,5 @@
 /* Aurea — service worker. Troque a versão ao publicar uma atualização. */
-const VERSION = 'aurea-v1';
+const VERSION = 'aurea-v2';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

@@ -102,6 +102,8 @@ h1,h2,h3{font-family:var(--serif);font-weight:500;margin:0;letter-spacing:-.01em
 .daysep{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);padding:14px 4px 4px}
 .filters{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:10px;margin-bottom:14px}
 .filters.b{grid-template-columns:repeat(5,1fr)}
+.filters2{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.filters2 .l{margin-bottom:4px}
 input.f,select.f,textarea.f{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;outline:0}
 input.f:focus,select.f:focus,textarea.f:focus{border-color:var(--gold)}
 label.l{display:block;font-size:12px;color:var(--mute);margin:0 0 5px}
@@ -140,6 +142,7 @@ svg text{font-family:var(--sans)}
   .g3,.g4{grid-template-columns:repeat(2,1fr)}
   .filters,.filters.b{grid-template-columns:1fr 1fr}
   .filters>:first-child{grid-column:1/-1}
+  .filters2{grid-template-columns:1fr 1fr}
   .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:40}
   .tabs button{flex:1;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;color:var(--mute);font-size:10.5px;font-weight:500;cursor:pointer}
   .tabs button svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -434,21 +437,20 @@ function vTx(){
   return `<div class="filters b">
    <input class="f" id="fq" placeholder="Buscar por nome ou categoria…" value="${esc(f.q)}">
    <select class="f" id="ft"><option value="">Todos os tipos</option><option value="out" ${f.type==='out'?'selected':''}>Gastos</option><option value="in" ${f.type==='in'?'selected':''}>Receitas</option></select>
-   <select class="f" id="fc"><option value="">Todas as categorias</option><option value="_none" ${f.cat==='_none'?'selected':''}>Sem categoria</option>${S.cats.map(c=>`<option value="${c.id}" ${f.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
+   <select class="f" id="fc"><option value="">Categorias</option><option value="_none" ${f.cat==='_none'?'selected':''}>Sem categoria</option>${S.cats.map(c=>`<option value="${c.id}" ${f.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
    <select class="f" id="fp">${[['month','Mês selecionado'],['3m','Últimos 3 meses'],['year','Este ano'],['all','Tudo'],['custom','Personalizado']].map(([k,l])=>`<option value="${k}" ${f.period===k?'selected':''}>${l}</option>`).join('')}</select>
    <button class="btn ghost" data-act="xlsx">Exportar Excel</button>
   </div>
-  <div class="filters" style="grid-template-columns:repeat(4,1fr)">
-   <input class="f" type="date" id="ff" value="${f.from}" title="De" ${f.period==='custom'?'':'disabled'}>
-   <input class="f" type="date" id="fto" value="${f.to}" title="Até" ${f.period==='custom'?'':'disabled'}>
-   <input class="f" id="fmin" inputmode="decimal" placeholder="Valor mínimo" value="${esc(f.min)}">
-   <input class="f" id="fmax" inputmode="decimal" placeholder="Valor máximo" value="${esc(f.max)}">
+  <div class="filters2">
+   ${f.period==='custom'?`<div><label class="l">De</label><input class="f" type="date" id="ff" value="${f.from}"></div><div><label class="l">Até</label><input class="f" type="date" id="fto" value="${f.to}"></div>`:''}
+   <div><label class="l">Valor mínimo (R$)</label><input class="f" id="fmin" inputmode="decimal" placeholder="0,00" value="${esc(f.min)}"></div>
+   <div><label class="l">Valor máximo (R$)</label><input class="f" id="fmax" inputmode="decimal" placeholder="sem limite" value="${esc(f.max)}"></div>
   </div><div id="txl">${txListHTML()}</div>`;
 }
 function bindTx(){
   const up=()=>{$('#txl').innerHTML=txListHTML()};
   const set=(id,k,ev='input')=>$(id).addEventListener(ev,e=>{state.f[k]=e.target.value;up()});
-  set('#fq','q');set('#ft','type');set('#fc','cat');set('#ff','from');set('#fto','to');set('#fmin','min');set('#fmax','max');
+  set('#fq','q');set('#ft','type');set('#fc','cat');set('#fmin','min');set('#fmax','max');if($('#ff')){set('#ff','from');set('#fto','to')}
   $('#fp').addEventListener('change',e=>{state.f.period=e.target.value;render()});
 }
 
