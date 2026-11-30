@@ -129,6 +129,13 @@ svg text{font-family:var(--sans)}
 .modal .fld{margin-bottom:12px}
 .modal .acts{display:flex;gap:8px;justify-content:space-between;margin-top:18px}
 .toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:99px;font-size:14px;z-index:60;box-shadow:0 8px 30px rgba(0,0,0,.25);max-width:90vw;text-align:center}
+.chk{width:22px;height:22px;border-radius:7px;border:1.5px solid var(--mute);flex:none;display:grid;place-items:center}
+.chk.on{background:var(--accent);border-color:var(--accent)}
+.chk.on::after{content:'';width:6px;height:11px;border:solid var(--accent-ink);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.item.picked{background:var(--soft);border-radius:12px}
+.selecting .main{padding-bottom:300px}
+.selbar{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:45;max-width:680px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.25);padding:12px 14px;display:none}
+@media (min-width:900px){.selbar{bottom:24px;left:264px}}
 .tabs{display:none}
 .catrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 .catrow:last-child{border-bottom:0}
@@ -171,6 +178,7 @@ svg text{font-family:var(--sans)}
 </div>
 <div class="tabs" id="tabs"></div>
 <div id="overlay"></div>
+<div id="selbar" class="selbar"></div>
 
 <script>
 'use strict';
@@ -391,11 +399,11 @@ const ICONS={
  set:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'};
 const VIEWS=[['dash','Painel'],['tx','Lançamentos'],['rec','Fixos'],['budget','Orçamento'],['ana','Análises'],['inv','Investimentos'],['set','Ajustes']];
 const defF=()=>({q:'',type:'',cats:[],show:'all',period:'month',from:'',to:'',min:'',max:''});
-const state={invTab:'cart',view:'dash',month:CURM,f:defF()};
+const state={invTab:'cart',view:'dash',month:CURM,f:defF(),selMode:false,sel:new Set()};
 const TITLES={dash:'Painel',tx:'Lançamentos',rec:'Fixos & assinaturas',budget:'Orçamento',ana:'Análises',inv:'Investimentos',set:'Ajustes'};
 
 function item(t,showDate){
-  const c=cat(t.cat);return `<div class="item" data-act="edit" data-id="${t.id}" ${t.ex?'style="opacity:.55"':''}><div class="ico" style="background:${c.color}">${esc(c.name.slice(0,2))}</div><div class="t"><b>${esc(t.name)}</b><small>${esc(c.name)}${showDate?' · '+dLabel(t.date):''}${t.recId?' · fixo':''}${t.ex?' · fora dos cálculos':''}</small></div><div class="a ${t.type==='in'?'in':''}">${t.type==='in'?'+':'−'}${brl(t.amount)}</div></div>`}
+  const c=cat(t.cat),so=state.selMode&&state.view==='tx',pk=so&&state.sel.has(t.id);return `<div class="item ${pk?'picked':''}" data-act="edit" data-id="${t.id}" ${t.ex?'style="opacity:.55"':''}>${so?`<span class="chk ${pk?'on':''}"></span>`:''}<div class="ico" style="background:${c.color}">${esc(c.name.slice(0,2))}</div><div class="t"><b>${esc(t.name)}</b><small>${esc(c.name)}${showDate?' · '+dLabel(t.date):''}${t.recId?' · fixo':''}${t.ex?' · fora dos cálculos':''}</small></div><div class="a ${t.type==='in'?'in':''}">${t.type==='in'?'+':'−'}${brl(t.amount)}</div></div>`}
 function emptyState(){return `<div class="empty"><h3 style="color:var(--ink);margin-bottom:6px">Comece por aqui</h3>Digite um gasto na barra acima, por exemplo <b>45 mercado</b>.<br><button class="btn ghost" data-act="demo">Carregar dados de exemplo</button></div>`}
 
 function vDash(){
@@ -442,19 +450,19 @@ const PARC=[/\(\s*(\d{1,3})\s*\/\s*(\d{1,3})\s*\)/,/\bparc(?:ela)?\.?\s*(\d{1,3}
 function parcelOf(name){for(const re of PARC){const m=String(name).match(re);if(m){const n=+m[1],t=+m[2];if(n>=1&&n<=t&&t>=2&&t<=360)return{n,m:t,base:name.replace(re,' ').replace(/\s+/g,' ').trim()}}}return null}
 function parcelGroups(){
   const g={};
-  S.tx.forEach(t=>{if(t.type!=='out')return;const p=parcelOf(t.name);if(!p)return;const k=norm(p.base).replace(/\s+/g,' ')+'|'+p.m;const o=g[k]=g[k]||{key:k,base:p.base,m:p.m,byN:new Map()};const prev=o.byN.get(p.n);if(!prev||t.date>prev.date)o.byN.set(p.n,t)});
+  S.tx.forEach(t=>{if(t.type!=='out')return;const p=parcelOf(t.name);if(!p)return;const k=norm(p.base).replace(/\s+/g,' ')+'|'+p.m;const o=g[k]=g[k]||{key:k,base:p.base,m:p.m,byN:new Map(),all:[]};o.all.push(t);const prev=o.byN.get(p.n);if(!prev||t.date>prev.date)o.byN.set(p.n,t)});
   return Object.values(g).map(o=>{const ns=[...o.byN.keys()].sort((a,b)=>a-b),lastN=ns[ns.length-1],last=o.byN.get(lastN),rest=o.m-lastN;
-    return{key:o.key,base:o.base,m:o.m,count:ns.length,lastN,rest,val:last.amount,cat:last.cat,date:last.date,ex:!!last.ex,restSum:rest*last.amount}})
+    return{key:o.key,base:o.base,m:o.m,count:ns.length,lastN,rest,val:last.amount,cat:last.cat,date:last.date,ex:!!last.ex,all:o.all,restSum:rest*last.amount}})
    .sort((a,b)=>(b.rest>0)-(a.rest>0)||b.restSum-a.restSum)}
 const nextMonthDate=d=>{const nm=shiftM(d.slice(0,7),1);return `${nm}-${pad(Math.min(+d.slice(8),daysIn(nm)))}`};
 function parcCard(){
   const pg=parcelGroups();if(!pg.length)return `<div class="card" style="margin-top:16px"><h3>Parcelamentos</h3><div class="sub">Quando você lançar compras parceladas com o número da parcela no nome, como <b>142,45 samsung (3/18)</b> ou <b>parcela 3/18</b>, elas aparecem aqui com quanto falta pagar.</div></div>`;
   const act=pg.filter(x=>x.rest>0),done=pg.filter(x=>x.rest<=0);
   const row=x=>{const c=cat(x.cat),nx=new Date(nextMonthDate(x.date)+'T00:00:00').toLocaleDateString('pt-BR',{month:'short',year:'numeric'}).replace('.','');
-    return `<div class="catrow" style="${x.rest>0?'':'opacity:.55'}"><div class="ico" style="background:${c.color}" data-act="parcfilter" data-k="${esc(x.key)}">${esc(x.base.slice(0,2))}</div><div class="nm" data-act="parcfilter" data-k="${esc(x.key)}" style="cursor:pointer"><b style="font-weight:500">${esc(x.base)}</b><br><small class="mute">${x.lastN}/${x.m} pagas · parcela ${brl(x.val)} · ${x.rest>0?`restam ${x.rest} (${brl0(x.restSum)}) · próxima ~${nx}`:'quitado'}</small><div class="bar" style="height:6px;margin-top:7px"><i style="width:${x.lastN/x.m*100}%;background:${x.rest>0?'var(--gold)':'var(--in)'}"></i></div></div>${x.rest>0?`<button class="btn ghost sm" data-act="nextparc" data-k="${esc(x.key)}">+ parcela</button>`:''}</div>`};
+    return `<div class="catrow" style="${x.rest>0?'':'opacity:.55'}"><div class="ico" style="background:${c.color}" data-act="parcfilter" data-k="${esc(x.key)}">${esc(x.base.slice(0,2))}</div><div class="nm" data-act="parcfilter" data-k="${esc(x.key)}" style="cursor:pointer"><b style="font-weight:500">${esc(x.base)}</b><br><small class="mute">${x.lastN}/${x.m} pagas · parcela ${brl(x.val)} · ${x.rest>0?`restam ${x.rest} (${brl0(x.restSum)}) · próxima ~${nx}`:'quitado'}</small><div class="bar" style="height:6px;margin-top:7px"><i style="width:${x.lastN/x.m*100}%;background:${x.rest>0?'var(--gold)':'var(--in)'}"></i></div><div data-act="parctoggle" data-k="${esc(x.key)}" style="display:flex;align-items:center;gap:10px;margin-top:12px;cursor:pointer"><span class="switch ${x.all.every(i=>i.ex)?'':'on'}" style="display:inline-block"></span><small class="mute">${x.all.every(i=>i.ex)?'Oculto dos cálculos':'Contando nos cálculos'}</small></div></div>${x.rest>0?`<button class="btn ghost sm" data-act="nextparc" data-k="${esc(x.key)}">+ parcela</button>`:''}</div>`};
   return `<div class="card" style="margin-top:16px"><h3>Parcelamentos</h3>
    <div class="grid g3 keep" style="margin-bottom:10px;gap:12px"><div class="kpi"><div class="eyebrow">Em andamento</div><div class="v num" style="font-size:22px">${act.length}</div></div><div class="kpi"><div class="eyebrow">Parcelas / mês</div><div class="v num" style="font-size:22px">${brl0(sum(act.map(x=>x.val)))}</div></div><div class="kpi"><div class="eyebrow">Falta pagar</div><div class="v num" style="font-size:22px">${brl0(sum(act.map(x=>x.restSum)))}</div></div></div>
-   <div class="sub" style="margin-bottom:6px">Toque no nome para ver todas as parcelas na lista. “+ parcela” lança a próxima, de hoje, com o mesmo valor.</div>${act.map(row).join('')}${done.length?`<div class="eyebrow" style="margin:16px 0 2px">Quitados</div>${done.map(row).join('')}`:''}</div>`}
+   <div class="sub" style="margin-bottom:6px">Use a chave de cada parcelamento para ocultar todas as parcelas dos cálculos de uma vez. Toque no nome para ver as parcelas na lista; “+ parcela” lança a próxima.</div>${act.map(row).join('')}${done.length?`<div class="eyebrow" style="margin:16px 0 2px">Quitados</div>${done.map(row).join('')}`:''}</div>`}
 function parcelSummary(a){
   const found=[];
   a.forEach(t=>{const p=parcelOf(t.name);if(p)found.push({n:p.n,m:p.m,v:t.amount})});
@@ -479,12 +487,23 @@ const anyFilter=()=>narrowed()||state.f.period!=='month';
 function filterBar(a){
   if(!anyFilter())return '';
   return `<div class="card" style="margin-bottom:14px;padding:14px 18px"><div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div class="sub"><b style="color:var(--ink)">${a.length}</b> lançamento${a.length===1?'':'s'} na lista</div><button class="btn ghost sm" data-act="clearfilters">Limpar todos os filtros</button></div>
-  ${a.length&&narrowed()?`<div style="margin-top:12px"><div class="eyebrow" style="margin-bottom:8px">Aplicar a todos os ${a.length} da lista</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" data-act="bulkex">Tirar dos cálculos</button><button class="btn ghost sm" data-act="bulkinc">Voltar a contar</button><button class="btn ghost sm" data-act="bulkcat">Mudar categoria</button></div></div>`:''}</div>`}
+  ${a.length&&narrowed()&&!state.selMode?`<div style="margin-top:12px"><div class="eyebrow" style="margin-bottom:8px">Todos os ${a.length} da lista de uma vez</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="bulkex">Ocultar todos dos cálculos</button><button class="btn ghost sm" data-act="bulkinc">Voltar a contar todos</button><button class="btn ghost sm" data-act="bulkcat">Mudar categoria</button></div><div class="sub" style="margin-top:8px">Ocultar: o lançamento continua na lista, mas não soma nos gastos, saldo e gráficos.</div></div>`:''}</div>`}
+function toggleSel(id){state.sel.has(id)?state.sel.delete(id):state.sel.add(id);$('#txl').innerHTML=txListHTML();renderSelBar()}
+function selected(){return S.tx.filter(t=>state.sel.has(t.id))}
+function renderSelBar(){
+  const el=$('#selbar');if(!el)return;
+  document.body.classList.toggle('selecting',state.selMode&&state.view==='tx');
+  if(!state.selMode||state.view!=='tx'){el.style.display='none';el.innerHTML='';return}
+  const vis=new Set(filtered().map(t=>t.id));state.sel=new Set([...state.sel].filter(id=>vis.has(id)));
+  const n=state.sel.size,off=n?'':'disabled style="opacity:.4"';
+  el.style.display='block';
+  el.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><b>${n?n+' selecionado'+(n>1?'s':''):'Toque nos lançamentos para selecionar'}</b><span style="display:flex;gap:6px"><button class="btn ghost sm" data-act="selall">Selecionar todos (${vis.size})</button><button class="btn ghost sm" data-act="selcancel">Cancelar</button></span></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="selhide" ${off}>Ocultar dos cálculos</button><button class="btn ghost sm" data-act="selshow" ${off}>Voltar a contar</button><button class="btn ghost sm" data-act="selcat" ${off}>Categoria</button><button class="btn danger sm" data-act="seldel" ${off}>Excluir</button></div>`}
 function txListHTML(){
   const a=filtered();if(!a.length)return filterBar(a)+`<div class="card"><div class="empty">Nenhum lançamento encontrado.</div></div>`;
   const cnt=a.filter(t=>!t.ex),exc=a.filter(t=>t.ex),i=tot(inc(cnt)),o=tot(exp(cnt));let last='',h='';
   a.forEach(t=>{if(t.date!==last){last=t.date;h+=`<div class="daysep">${dLabel(t.date)}</div>`}h+=item(t)});
-  return `${filterBar(a)}<div class="grid g3 keep" style="margin-bottom:14px"><div class="card kpi sm"><div class="eyebrow">Receitas</div><div class="v num in">${brl(i)}</div></div><div class="card kpi sm"><div class="eyebrow">Gastos</div><div class="v num out">${brl(o)}</div></div><div class="card kpi sm"><div class="eyebrow">Resultado · ${a.length}</div><div class="v num">${brl(i-o)}</div></div></div>${state.f.q.trim()?parcelSummary(a):''}${exc.length?`<div class="sub" style="margin:-4px 2px 12px">Os totais não incluem ${exc.length} lançamento${exc.length>1?'s':''} marcado${exc.length>1?'s':''} como fora dos cálculos (${brl(sum(exc.map(t=>t.amount)))}).</div>`:''}<div class="card"><div class="list">${h}</div></div>`;
+  return `${filterBar(a)}${state.selMode?'':`<div style="display:flex;justify-content:flex-end;margin:0 0 10px"><button class="btn ghost sm" data-act="selmode">☑ Selecionar vários</button></div>`}<div class="grid g3 keep" style="margin-bottom:14px"><div class="card kpi sm"><div class="eyebrow">Receitas</div><div class="v num in">${brl(i)}</div></div><div class="card kpi sm"><div class="eyebrow">Gastos</div><div class="v num out">${brl(o)}</div></div><div class="card kpi sm"><div class="eyebrow">Resultado · ${a.length}</div><div class="v num">${brl(i-o)}</div></div></div>${state.f.q.trim()?parcelSummary(a):''}${exc.length?`<div class="sub" style="margin:-4px 2px 12px">Os totais não incluem ${exc.length} lançamento${exc.length>1?'s':''} marcado${exc.length>1?'s':''} como fora dos cálculos (${brl(sum(exc.map(t=>t.amount)))}).</div>`:''}<div class="card"><div class="list">${h}</div></div>`;
 }
 function vTx(){
   const f=state.f;
@@ -503,7 +522,7 @@ function vTx(){
   </div>${f.cats.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 14px">${f.cats.map(id=>{const c=cat(id==='_none'?'':id);return `<span class="chip" data-act="rmcat" data-id="${id}" style="cursor:pointer"><i class="dot" style="background:${c.color}"></i>${esc(c.name)} ✕</span>`}).join('')}<span class="chip" data-act="clrcats" style="cursor:pointer;background:none;color:var(--mute)">limpar</span></div>`:''}<div id="txl">${txListHTML()}</div>`;
 }
 function bindTx(){
-  const up=()=>{$('#txl').innerHTML=txListHTML()};
+  const up=()=>{$('#txl').innerHTML=txListHTML();renderSelBar()};
   const set=(id,k,ev='input')=>$(id).addEventListener(ev,e=>{state.f[k]=e.target.value;up()});
   set('#fq','q');set('#ft','type');set('#fs','show');set('#fmin','min');set('#fmax','max');if($('#ff')){set('#ff','from');set('#fto','to')}
   $('#fp').addEventListener('change',e=>{state.f.period=e.target.value;render()});
@@ -604,6 +623,7 @@ function vSet(){
 
 /* ============ Render & navegação ============ */
 function render(){
+  if(state.view!=='tx'){state.selMode=false;state.sel.clear()}
   $('#nav').innerHTML=VIEWS.map(([k,l])=>`<button data-act="nav" data-v="${k}" class="${state.view===k?'on':''}">${ICONS[k]}${l}</button>`).join('');
   $('#tabs').innerHTML=VIEWS.map(([k,l])=>`<button data-act="nav" data-v="${k}" class="${state.view===k?'on':''}">${ICONS[k]}${l==='Lançamentos'?'Extrato':l==='Orçamento'?'Metas':l==='Investimentos'?'Invest.':l}</button>`).join('');
   const showM=['dash','budget','ana'].includes(state.view)||(state.view==='tx'&&state.f.period==='month');
@@ -616,6 +636,7 @@ function render(){
     document.querySelectorAll('.cbud').forEach(i=>i.addEventListener('change',e=>{const v=parseMoney(e.target.value);if(v>0)S.budget.cats[e.target.dataset.id]=v;else delete S.budget.cats[e.target.dataset.id];save();render()}))}
   if(state.view==='set'){$('#file').addEventListener('change',importFile);$('#impfile').addEventListener('change',importAny)}
   if(state.view==='dash'&&window.innerWidth<900)$('#dgrid').style.gridTemplateColumns='1fr';
+  renderSelBar();
 }
 function toast(t,ms=2600){const el=document.createElement('div');el.className='toast';el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),ms)}
 
@@ -1050,9 +1071,9 @@ function demoInv(){
   snap();save()}
 
 const actions={
-  nav:t=>{state.view=t.dataset.v;render();scrollTo(0,0)},
+  nav:t=>{state.selMode=false;state.sel.clear();state.view=t.dataset.v;render();scrollTo(0,0)},
   pm:()=>{state.month=shiftM(state.month,-1);render()},nm:()=>{state.month=shiftM(state.month,1);render()},
-  edit:t=>editTx(t.dataset.id),
+  edit:t=>state.selMode?toggleSel(t.dataset.id):editTx(t.dataset.id),
   newrec:()=>modal('Novo fixo',recForm({}),{onSave:saveRec({})}),
   editrec:t=>{const r=S.rec.find(x=>x.id===t.dataset.id);modal('Editar fixo',recForm(r),{onSave:saveRec(r),onDelete:()=>{S.rec=S.rec.filter(x=>x!==r);save();render()}})},
   togrec:t=>{const r=S.rec.find(x=>x.id===t.dataset.id);r.active=!r.active;if(r.active){r.since=CURM;autoPost()}save();render()},
@@ -1065,6 +1086,15 @@ const actions={
   import:()=>$('#file').click(),
   wipe:()=>askConfirm('Apagar TODOS os dados (lançamentos, fixos, orçamento e investimentos)? Isso não pode ser desfeito.',()=>{S=null;try{localStorage.removeItem(LS)}catch(e){}load();state.view='dash';render();toast('Tudo apagado')},'Apagar tudo'),
   demo,
+  selmode:()=>{state.selMode=true;state.sel.clear();render()},
+  selcancel:()=>{state.selMode=false;state.sel.clear();render()},
+  selall:()=>{state.sel=new Set(filtered().map(t=>t.id));$('#txl').innerHTML=txListHTML();renderSelBar()},
+  selhide:()=>{const l=selected();if(!l.length)return;l.forEach(t=>t.ex=true);save();state.selMode=false;state.sel.clear();render();toast(`${l.length} ocultado${l.length>1?'s':''} dos cálculos`)},
+  selshow:()=>{const l=selected();if(!l.length)return;l.forEach(t=>{delete t.ex});save();state.selMode=false;state.sel.clear();render();toast(`${l.length} voltaram a contar`)},
+  selcat:()=>{const l=selected();if(!l.length)return;const ts=new Set(l.map(t=>t.type)),ty=ts.size===1?[...ts][0]:null;
+    modal('Mudar categoria',`<div class="sub" style="margin-bottom:12px">${l.length} lançamento${l.length>1?'s':''} receberão a categoria escolhida.</div><div class="fld"><label class="l">Nova categoria</label><select class="f" name="cat">${catOpts('',ty,1)}</select></div>`,{saveLabel:'Aplicar',onSave:d=>{l.forEach(t=>t.cat=d.cat);save();state.selMode=false;state.sel.clear();render();toast(`Categoria alterada em ${l.length}`)}})},
+  seldel:()=>{const l=selected();if(!l.length)return;askConfirm(`Excluir ${l.length} lançamento${l.length>1?'s':''}? Isso não pode ser desfeito.`,()=>{const ids=new Set(l.map(t=>t.id));S.tx=S.tx.filter(t=>!ids.has(t.id));save();state.selMode=false;state.sel.clear();render();toast(`${l.length} excluído${l.length>1?'s':''}`)},'Excluir')},
+  parctoggle:t=>{const g=parcelGroups().find(x=>x.key===t.dataset.k);if(!g)return;const allEx=g.all.every(x=>x.ex);g.all.forEach(x=>{if(allEx)delete x.ex;else x.ex=true});save();render();toast(allEx?`${g.base}: voltou a contar nos cálculos`:`${g.base}: oculto dos cálculos (${g.all.length} lançamentos)`)},
   clearfilters:()=>{state.f=defF();render();toast('Filtros limpos')},
   bulkex:()=>{const l=filtered(),n=l.length;askConfirm(`Tirar ${n} lançamento${n>1?'s':''} dos cálculos? Continuam na lista, mas não entram no saldo, gráficos nem limites. Dá para desfazer com “Voltar a contar”.`,()=>{l.forEach(t=>t.ex=true);save();render();toast(`${n} fora dos cálculos`)},'Tirar dos cálculos')},
   bulkinc:()=>{const l=filtered(),n=l.length;askConfirm(`Voltar a contar ${n} lançamento${n>1?'s':''} nos cálculos?`,()=>{l.forEach(t=>{delete t.ex});save();render();toast(`${n} voltaram a contar`)},'Voltar a contar')},
