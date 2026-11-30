@@ -102,6 +102,8 @@ h1,h2,h3{font-family:var(--serif);font-weight:500;margin:0;letter-spacing:-.01em
 .daysep{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);padding:14px 4px 4px}
 .filters{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:10px;margin-bottom:14px}
 .filters.b{grid-template-columns:repeat(5,1fr)}
+.fbtn{width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;padding-right:28px}
+.fbtn::after{content:'';position:absolute;right:12px;top:50%;width:6px;height:6px;border-right:1.5px solid var(--mute);border-bottom:1.5px solid var(--mute);transform:translateY(-70%) rotate(45deg)}
 .filters2{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
 .filters2 .l{margin-bottom:4px}
 input.f,select.f,textarea.f{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;outline:0}
@@ -225,7 +227,8 @@ load();
 const cat=id=>S.cats.find(c=>c.id===id)||(id?{id,name:'—',color:'#999',type:'out'}:{id:'',name:'Sem categoria',color:'#a9a59b',type:'out'});
 const outCats=()=>S.cats.filter(c=>c.type==='out');
 const inCats=()=>S.cats.filter(c=>c.type==='in');
-const txM=m=>S.tx.filter(t=>t.date.startsWith(m));
+const txMall=m=>S.tx.filter(t=>t.date.startsWith(m));
+const txM=m=>txMall(m).filter(t=>!t.ex); // lançamentos marcados como 'fora dos cálculos' não entram
 const exp=a=>a.filter(t=>t.type==='out'),inc=a=>a.filter(t=>t.type==='in');
 const tot=a=>sum(a.map(t=>t.amount));
 function byCat(a){const m={};a.forEach(t=>m[t.cat]=(m[t.cat]||0)+t.amount);return Object.entries(m).map(([id,v])=>({id,v,c:cat(id)})).sort((x,y)=>y.v-x.v)}
@@ -236,8 +239,8 @@ function parseQuick(text){
   let amount=NaN,plus=false,ai=-1;
   toks.forEach((t,i)=>{if(ai<0&&/^[+\-]?(r\$)?\d[\d.,]*$/i.test(t)){const v=parseMoney(t);if(!isNaN(v)){amount=v;ai=i;plus=t.startsWith('+')}}});
   if(isNaN(amount)||amount<=0)return null;
-  let date=todayISO(),rest=[];
-  toks.forEach((t,i)=>{if(i===ai)return;const n=norm(t);
+  let date=todayISO(),rest=[],ex=false;
+  toks.forEach((t,i)=>{if(i===ai)return;if(/^!/.test(t)){ex=true;return}const n=norm(t);
     if(n==='hoje')return;
     if(n==='ontem'||n==='anteontem'){const d=new Date();d.setDate(d.getDate()-(n==='ontem'?1:2));date=iso(d);return}
     const m=n.match(/^(\d{1,2})\/(\d{1,2})$/);if(m){const d=new Date();d.setMonth(+m[2]-1,+m[1]);if(d>new Date())d.setFullYear(d.getFullYear()-1);date=iso(d);return}
@@ -258,7 +261,7 @@ function parseQuick(text){
   let name=nameToks.join(' ').replace(/^#/,'');
   if(!name)name=found?found.name:(isIn?'Receita':'Gasto');
   name=name.charAt(0).toUpperCase()+name.slice(1);
-  return{amount,type:isIn?'in':'out',name,cat:found?found.id:'',date};
+  return{amount,type:isIn?'in':'out',name,cat:found?found.id:'',date,...(ex?{ex:true}:{})};
 }
 function addTx(t,quiet){
   S.tx.push({id:uid(),...t});save();
@@ -273,10 +276,10 @@ function budgetCheck(t){
 }
 const qi=$('#qi');
 qi.addEventListener('input',()=>{const p=parseQuick(qi.value),el=$('#qp');
-  if(!qi.value.trim()){el.innerHTML='<span>Digite valor + nome + categoria. Use + para receita, “ontem” ou dd/mm para datas.</span>';return}
+  if(!qi.value.trim()){el.innerHTML='<span>Digite valor + nome + categoria. Use + para receita, “ontem” ou dd/mm para datas e ! para não contar nos cálculos.</span>';return}
   if(!p){el.innerHTML='<span>Preciso de um valor numérico (ex.: 45 ou 23,50)</span>';return}
   const c=cat(p.cat);
-  el.innerHTML=`<span class="chip ${p.type==='in'?'in':'out'}">${p.type==='in'?'+':'−'} ${brl(p.amount)}</span><span class="chip">${esc(p.name)}</span><span class="chip" ${p.cat?'':'style="border:1px dashed var(--mute);background:none"'}><i class="dot" style="background:${c.color}"></i>${esc(c.name)}</span><span class="chip">📅 ${p.date===todayISO()?'hoje · ':''}${p.date.split('-').reverse().slice(0,2).join('/')}</span>${p.cat?'':'<span>toque no lançamento depois para categorizar</span>'}`});
+  el.innerHTML=`<span class="chip ${p.type==='in'?'in':'out'}">${p.type==='in'?'+':'−'} ${brl(p.amount)}</span><span class="chip">${esc(p.name)}</span><span class="chip" ${p.cat?'':'style="border:1px dashed var(--mute);background:none"'}><i class="dot" style="background:${c.color}"></i>${esc(c.name)}</span><span class="chip">📅 ${p.date===todayISO()?'hoje · ':''}${p.date.split('-').reverse().slice(0,2).join('/')}</span>${p.ex?'<span class="chip">⊘ fora dos cálculos</span>':''}${p.cat?'':'<span>toque no lançamento depois para categorizar</span>'}`});
 $('#qf').addEventListener('submit',e=>{e.preventDefault();const p=parseQuick(qi.value);if(!p){toast('Não entendi o valor. Ex.: 45 mercado');return}
   addTx(p);qi.value='';qi.dispatchEvent(new Event('input'));if(mkey(p.date)!==state.month)state.month=mkey(p.date);render()});
 qi.dispatchEvent(new Event('input'));
@@ -308,6 +311,10 @@ function monthStats(m){
   return{all,ex,inn,spent,earned,bal:earned-spent,dim,cur,dayNow,daily,proj,left:dim-dayNow}
 }
 function insights(m){
+  const r=insights0(m),ex=txMall(m).filter(t=>t.ex);
+  if(ex.length)r.push({l:'info',t:`<b>${ex.length}</b> lançamento${ex.length>1?'s':''} (${brl(sum(ex.map(t=>t.amount)))}) marcado${ex.length>1?'s':''} como <b>fora dos cálculos</b>: não entra no saldo, nos gráficos nem nos limites.`});
+  return r}
+function insights0(m){
   const st=monthStats(m),out=[],lim=S.budget.limit;
   if(!st.all.length)return[{l:'info',t:'Sem lançamentos neste mês ainda. Use a barra acima para começar.'}];
   if(lim){
@@ -383,18 +390,18 @@ const ICONS={
  inv:'<svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
  set:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'};
 const VIEWS=[['dash','Painel'],['tx','Lançamentos'],['rec','Fixos'],['budget','Orçamento'],['ana','Análises'],['inv','Investimentos'],['set','Ajustes']];
-const state={invTab:'cart',view:'dash',month:CURM,f:{q:'',type:'',cat:'',period:'month',from:'',to:'',min:'',max:''}};
+const state={invTab:'cart',view:'dash',month:CURM,f:{q:'',type:'',cats:[],show:'all',period:'month',from:'',to:'',min:'',max:''}};
 const TITLES={dash:'Painel',tx:'Lançamentos',rec:'Fixos & assinaturas',budget:'Orçamento',ana:'Análises',inv:'Investimentos',set:'Ajustes'};
 
 function item(t,showDate){
-  const c=cat(t.cat);return `<div class="item" data-act="edit" data-id="${t.id}"><div class="ico" style="background:${c.color}">${esc(c.name.slice(0,2))}</div><div class="t"><b>${esc(t.name)}</b><small>${esc(c.name)}${showDate?' · '+dLabel(t.date):''}${t.recId?' · fixo':''}</small></div><div class="a ${t.type==='in'?'in':''}">${t.type==='in'?'+':'−'}${brl(t.amount)}</div></div>`}
+  const c=cat(t.cat);return `<div class="item" data-act="edit" data-id="${t.id}" ${t.ex?'style="opacity:.55"':''}><div class="ico" style="background:${c.color}">${esc(c.name.slice(0,2))}</div><div class="t"><b>${esc(t.name)}</b><small>${esc(c.name)}${showDate?' · '+dLabel(t.date):''}${t.recId?' · fixo':''}${t.ex?' · fora dos cálculos':''}</small></div><div class="a ${t.type==='in'?'in':''}">${t.type==='in'?'+':'−'}${brl(t.amount)}</div></div>`}
 function emptyState(){return `<div class="empty"><h3 style="color:var(--ink);margin-bottom:6px">Comece por aqui</h3>Digite um gasto na barra acima, por exemplo <b>45 mercado</b>.<br><button class="btn ghost" data-act="demo">Carregar dados de exemplo</button></div>`}
 
 function vDash(){
   const m=state.month,st=monthStats(m),lim=S.budget.limit,al=insights(m);
   const bc=byCat(st.ex);
   const pace=st.cur?st.dayNow/st.dim*100:100;
-  const recent=[...st.all].sort((a,b)=>b.date.localeCompare(a.date)||0).slice(0,6);
+  const recent=[...txMall(m)].sort((a,b)=>b.date.localeCompare(a.date)||0).slice(0,6);
   const nextRec=S.rec.filter(r=>r.active).map(r=>({r,d:nextDue(r)})).sort((a,b)=>a.d-b.d).slice(0,3);
   return `
   <div class="grid" style="grid-template-columns:1.4fr 1fr;gap:16px" id="dgrid">
@@ -421,36 +428,38 @@ function filtered(){
   else if(f.period==='3m'){const s=shiftM(CURM,-2)+'-01';a=a.filter(t=>t.date>=s)}
   else if(f.period==='year'){a=a.filter(t=>t.date.startsWith(CURM.slice(0,4)))}
   else if(f.period==='custom'){if(f.from)a=a.filter(t=>t.date>=f.from);if(f.to)a=a.filter(t=>t.date<=f.to)}
-  if(f.type)a=a.filter(t=>t.type===f.type);if(f.cat)a=a.filter(t=>f.cat==='_none'?!t.cat:t.cat===f.cat);
+  if(f.type)a=a.filter(t=>t.type===f.type);if(f.cats.length)a=a.filter(t=>f.cats.includes(t.cat||'_none'));
+  if(f.show==='in')a=a.filter(t=>!t.ex);else if(f.show==='out')a=a.filter(t=>t.ex);
   if(f.q){const q=norm(f.q);a=a.filter(t=>norm(t.name).includes(q)||norm(cat(t.cat).name).includes(q))}
   const mn=parseMoney(f.min),mx=parseMoney(f.max);if(!isNaN(mn))a=a.filter(t=>t.amount>=mn);if(!isNaN(mx))a=a.filter(t=>t.amount<=mx);
   return a.sort((x,y)=>y.date.localeCompare(x.date));
 }
 function txListHTML(){
   const a=filtered();if(!a.length)return `<div class="card"><div class="empty">Nenhum lançamento encontrado.</div></div>`;
-  const i=tot(inc(a)),o=tot(exp(a));let last='',h='';
+  const cnt=a.filter(t=>!t.ex),exc=a.filter(t=>t.ex),i=tot(inc(cnt)),o=tot(exp(cnt));let last='',h='';
   a.forEach(t=>{if(t.date!==last){last=t.date;h+=`<div class="daysep">${dLabel(t.date)}</div>`}h+=item(t)});
-  return `<div class="grid g3 keep" style="margin-bottom:14px"><div class="card kpi sm"><div class="eyebrow">Receitas</div><div class="v num in">${brl(i)}</div></div><div class="card kpi sm"><div class="eyebrow">Gastos</div><div class="v num out">${brl(o)}</div></div><div class="card kpi sm"><div class="eyebrow">Resultado · ${a.length}</div><div class="v num">${brl(i-o)}</div></div></div><div class="card"><div class="list">${h}</div></div>`;
+  return `<div class="grid g3 keep" style="margin-bottom:14px"><div class="card kpi sm"><div class="eyebrow">Receitas</div><div class="v num in">${brl(i)}</div></div><div class="card kpi sm"><div class="eyebrow">Gastos</div><div class="v num out">${brl(o)}</div></div><div class="card kpi sm"><div class="eyebrow">Resultado · ${a.length}</div><div class="v num">${brl(i-o)}</div></div></div>${exc.length?`<div class="sub" style="margin:-4px 2px 12px">Os totais não incluem ${exc.length} lançamento${exc.length>1?'s':''} marcado${exc.length>1?'s':''} como fora dos cálculos (${brl(sum(exc.map(t=>t.amount)))}).</div>`:''}<div class="card"><div class="list">${h}</div></div>`;
 }
 function vTx(){
   const f=state.f;
   return `<div class="filters b">
    <input class="f" id="fq" placeholder="Buscar por nome ou categoria…" value="${esc(f.q)}">
    <select class="f" id="ft"><option value="">Todos os tipos</option><option value="out" ${f.type==='out'?'selected':''}>Gastos</option><option value="in" ${f.type==='in'?'selected':''}>Receitas</option></select>
-   <select class="f" id="fc"><option value="">Categorias</option><option value="_none" ${f.cat==='_none'?'selected':''}>Sem categoria</option>${S.cats.map(c=>`<option value="${c.id}" ${f.cat===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
+   <button type="button" class="fbtn" data-act="pickcats">${f.cats.length?(f.cats.length===1?esc(cat(f.cats[0]==='_none'?'':f.cats[0]).name):f.cats.length+' categorias'):'Categorias'}</button>
    <select class="f" id="fp">${[['month','Mês selecionado'],['3m','Últimos 3 meses'],['year','Este ano'],['all','Tudo'],['custom','Personalizado']].map(([k,l])=>`<option value="${k}" ${f.period===k?'selected':''}>${l}</option>`).join('')}</select>
    <button class="btn ghost" data-act="xlsx">Exportar Excel</button>
   </div>
   <div class="filters2">
    ${f.period==='custom'?`<div><label class="l">De</label><input class="f" type="date" id="ff" value="${f.from}"></div><div><label class="l">Até</label><input class="f" type="date" id="fto" value="${f.to}"></div>`:''}
+   <div><label class="l">Mostrar</label><select class="f" id="fs"><option value="all" ${f.show==='all'?'selected':''}>Todos</option><option value="in" ${f.show==='in'?'selected':''}>Contabilizados</option><option value="out" ${f.show==='out'?'selected':''}>Fora dos cálculos</option></select></div>
    <div><label class="l">Valor mínimo (R$)</label><input class="f" id="fmin" inputmode="decimal" placeholder="0,00" value="${esc(f.min)}"></div>
    <div><label class="l">Valor máximo (R$)</label><input class="f" id="fmax" inputmode="decimal" placeholder="sem limite" value="${esc(f.max)}"></div>
-  </div><div id="txl">${txListHTML()}</div>`;
+  </div>${f.cats.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 14px">${f.cats.map(id=>{const c=cat(id==='_none'?'':id);return `<span class="chip" data-act="rmcat" data-id="${id}" style="cursor:pointer"><i class="dot" style="background:${c.color}"></i>${esc(c.name)} ✕</span>`}).join('')}<span class="chip" data-act="clrcats" style="cursor:pointer;background:none;color:var(--mute)">limpar</span></div>`:''}<div id="txl">${txListHTML()}</div>`;
 }
 function bindTx(){
   const up=()=>{$('#txl').innerHTML=txListHTML()};
   const set=(id,k,ev='input')=>$(id).addEventListener(ev,e=>{state.f[k]=e.target.value;up()});
-  set('#fq','q');set('#ft','type');set('#fc','cat');set('#fmin','min');set('#fmax','max');if($('#ff')){set('#ff','from');set('#fto','to')}
+  set('#fq','q');set('#ft','type');set('#fs','show');set('#fmin','min');set('#fmax','max');if($('#ff')){set('#ff','from');set('#fto','to')}
   $('#fp').addEventListener('change',e=>{state.f.period=e.target.value;render()});
 }
 
@@ -577,12 +586,13 @@ function txForm(t){
   return `<div class="fld"><div class="seg" style="width:100%"><button type="button" style="flex:1" data-tt="out" class="${t.type==='out'?'on':''}">Gasto</button><button type="button" style="flex:1" data-tt="in" class="${t.type==='in'?'on':''}">Receita</button></div><input type="hidden" name="type" value="${t.type}"></div>
   <div class="fld"><label class="l">Valor</label><input class="f" name="amount" inputmode="decimal" value="${t.amount??''}" required></div>
   <div class="fld"><label class="l">Descrição</label><input class="f" name="name" value="${esc(t.name||'')}" required></div>
-  <div class="grid g2" style="gap:10px"><div class="fld"><label class="l">Categoria</label><select class="f" name="cat">${catOpts(t.cat,null,1)}</select></div><div class="fld"><label class="l">Data</label><input class="f" type="date" name="date" value="${t.date}" required></div></div>`;
+  <div class="grid g2" style="gap:10px"><div class="fld"><label class="l">Categoria</label><select class="f" name="cat">${catOpts(t.cat,null,1)}</select></div><div class="fld"><label class="l">Data</label><input class="f" type="date" name="date" value="${t.date}" required></div></div>
+  <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;margin-top:2px"><input type="checkbox" name="ex" ${t.ex?'checked':''} style="margin-top:3px"><span>Não contar nos cálculos<br><small class="mute">Para valores pagos com dinheiro guardado, por exemplo. Continua na lista, mas fica fora do saldo, gráficos, limites e análises.</small></span></label>`;
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-tt]');if(!b)return;const f=b.closest('form');f.querySelector('[name=type]').value=b.dataset.tt;f.querySelectorAll('[data-tt]').forEach(x=>x.classList.toggle('on',x===b));
   const sel=f.querySelector('[name=cat]');const cur=sel.value;sel.innerHTML=catOpts(cur,b.dataset.tt,sel.dataset.blank!==undefined||sel.closest('form').querySelector('[name=date]')?1:0);});
 function editTx(id){const t=S.tx.find(x=>x.id===id);if(!t)return;
-  modal('Editar lançamento',txForm(t),{onSave:d=>{const v=parseMoney(d.amount);if(!(v>0)){toast('Valor inválido');return false}Object.assign(t,{type:d.type,amount:v,name:d.name.trim(),cat:d.cat,date:d.date});save();render()},onDelete:()=>{S.tx=S.tx.filter(x=>x.id!==id);save();render()}})}
+  modal('Editar lançamento',txForm(t),{onSave:d=>{const v=parseMoney(d.amount);if(!(v>0)){toast('Valor inválido');return false}Object.assign(t,{type:d.type,amount:v,name:d.name.trim(),cat:d.cat,date:d.date});if(d.ex==='on')t.ex=true;else delete t.ex;save();render()},onDelete:()=>{S.tx=S.tx.filter(x=>x.id!==id);save();render()}})}
 function recForm(r){return `<div class="fld"><label class="l">Nome</label><input class="f" name="name" value="${esc(r.name||'')}" placeholder="Ex.: Netflix" required></div>
   <div class="grid g2" style="gap:10px"><div class="fld"><label class="l">Valor</label><input class="f" name="amount" inputmode="decimal" value="${r.amount??''}" required></div><div class="fld"><label class="l">Dia do mês</label><input class="f" name="day" type="number" min="1" max="31" value="${r.day||5}" required></div></div>
   <div class="grid g2" style="gap:10px"><div class="fld"><label class="l">Tipo</label><select class="f" name="type"><option value="out" ${r.type!=='in'?'selected':''}>Gasto</option><option value="in" ${r.type==='in'?'selected':''}>Receita</option></select></div><div class="fld"><label class="l">Categoria</label><select class="f" name="cat">${catOpts(r.cat||'assinaturas')}</select></div></div>`}
@@ -594,7 +604,7 @@ function catForm(c){return `<div class="fld"><label class="l">Nome</label><input
 
 /* ============ Ações ============ */
 function csvOf(a){const q=s=>`"${String(s).replace(/"/g,'""')}"`;
-  return '﻿'+['Data;Tipo;Descrição;Categoria;Valor',...a.map(t=>[t.date,t.type==='in'?'Receita':'Gasto',q(t.name),q(cat(t.cat).name),String(t.amount).replace('.',',')].join(';'))].join('\n')}
+  return '﻿'+['Data;Tipo;Descrição;Categoria;Valor;Conta nos cálculos',...a.map(t=>[t.date,t.type==='in'?'Receita':'Gasto',q(t.name),q(cat(t.cat).name),String(t.amount).replace('.',','),t.ex?'Não':'Sim'].join(';'))].join('\n')}
 function download(name,content,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 function importFile(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.tx||!d.cats)throw 0;askConfirm('Substituir todos os dados atuais pelo backup?',()=>{S=d;save();load();render();toast('Backup restaurado')},'Restaurar')}catch(_){toast('Arquivo inválido')}};r.readAsText(f)}
 function demo(){if(S.tx.length)askConfirm('Isso adiciona dados de exemplo aos seus. Continuar?',doDemo,'Adicionar exemplo');else doDemo()}
@@ -639,10 +649,10 @@ function sheetXml(rows,widths){
 function buildXlsx(list){
   const H=t=>({v:t,s:3}),serial=d=>{const[y,m,da]=d.split('-').map(Number);return Math.round((Date.UTC(y,m-1,da)-Date.UTC(1899,11,30))/864e5)};
   const a=[...list].sort((x,y)=>x.date.localeCompare(y.date));
-  const s1=[[H('Data'),H('Tipo'),H('Descrição'),H('Categoria'),H('Valor (R$)')],...a.map(t=>[{v:serial(t.date),s:1},{v:t.type==='in'?'Receita':'Gasto'},{v:t.name},{v:cat(t.cat).name},{v:t.type==='in'?t.amount:-t.amount,s:2}])];
+  const s1=[[H('Data'),H('Tipo'),H('Descrição'),H('Categoria'),H('Valor (R$)'),H('Conta nos cálculos')],...a.map(t=>[{v:serial(t.date),s:1},{v:t.type==='in'?'Receita':'Gasto'},{v:t.name},{v:cat(t.cat).name},{v:t.type==='in'?t.amount:-t.amount,s:2},{v:t.ex?'Não':'Sim'}])];
   const ms=[...new Set(a.map(t=>mkey(t.date)))];
-  const s2=[[H('Mês'),H('Receitas'),H('Gastos'),H('Saldo')],...ms.map(m=>{const x=a.filter(t=>t.date.startsWith(m)),i=tot(inc(x)),o=tot(exp(x));return[{v:m},{v:i,s:2},{v:o,s:2},{v:Math.round((i-o)*100)/100,s:2}]})];
-  const bc=byCat(exp(a)),to=sum(bc.map(d=>d.v));
+  const s2=[[H('Mês'),H('Receitas'),H('Gastos'),H('Saldo')],...ms.map(m=>{const x=a.filter(t=>t.date.startsWith(m)&&!t.ex),i=tot(inc(x)),o=tot(exp(x));return[{v:m},{v:i,s:2},{v:o,s:2},{v:Math.round((i-o)*100)/100,s:2}]})];
+  const bc=byCat(exp(a.filter(t=>!t.ex))),to=sum(bc.map(d=>d.v));
   const s3=[[H('Categoria'),H('Total gasto'),H('% dos gastos')],...bc.map(d=>[{v:d.c.name},{v:Math.round(d.v*100)/100,s:2},{v:to?d.v/to:0,s:4}])];
   const R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',N='http://schemas.openxmlformats.org/spreadsheetml/2006/main',X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   const names=['Lançamentos','Resumo mensal','Por categoria'];
@@ -652,7 +662,7 @@ function buildXlsx(list){
    ['xl/workbook.xml',`${X}<workbook xmlns="${N}" xmlns:r="${R}"><sheets>${names.map((n,i)=>`<sheet name="${n}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
    ['xl/_rels/workbook.xml.rels',`${X}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${[1,2,3].map(i=>`<Relationship Id="rId${i}" Type="${R}/worksheet" Target="worksheets/sheet${i}.xml"/>`).join('')}<Relationship Id="rId4" Type="${R}/styles" Target="styles.xml"/></Relationships>`],
    ['xl/styles.xml',`${X}<styleSheet xmlns="${N}"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;R$&quot;\\ #,##0.00;[Red]\\-&quot;R$&quot;\\ #,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEFEBE0"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>`],
-   ['xl/worksheets/sheet1.xml',sheetXml(s1,[12,10,34,20,16])],['xl/worksheets/sheet2.xml',sheetXml(s2,[12,16,16,16])],['xl/worksheets/sheet3.xml',sheetXml(s3,[24,16,14])]]);
+   ['xl/worksheets/sheet1.xml',sheetXml(s1,[12,10,34,20,16,18])],['xl/worksheets/sheet2.xml',sheetXml(s2,[12,16,16,16])],['xl/worksheets/sheet3.xml',sheetXml(s3,[24,16,14])]]);
 }
 async function inflateRaw(u8){const s=new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return new Uint8Array(await new Response(s).arrayBuffer())}
 async function unzip(buf){
@@ -1008,6 +1018,14 @@ const actions={
   import:()=>$('#file').click(),
   wipe:()=>askConfirm('Apagar TODOS os dados (lançamentos, fixos, orçamento e investimentos)? Isso não pode ser desfeito.',()=>{S=null;try{localStorage.removeItem(LS)}catch(e){}load();state.view='dash';render();toast('Tudo apagado')},'Apagar tudo'),
   demo,
+  pickcats:()=>{const f=state.f;
+    const row=(id,c)=>`<label style="display:flex;gap:10px;align-items:center;padding:7px 0"><input type="checkbox" name="c_${id}" ${f.cats.includes(id)?'checked':''}><i class="dot" style="background:${c.color}"></i>${esc(c.name)}</label>`;
+    modal('Filtrar categorias',`<div class="sub" style="margin-bottom:10px">Marque as categorias que quer ver. Sem nenhuma marcada, mostra todas.</div><div style="display:flex;gap:8px;margin-bottom:6px"><button type="button" class="btn ghost sm" data-pick="1">Marcar todas</button><button type="button" class="btn ghost sm" data-pick="0">Limpar</button></div>
+     <div class="eyebrow" style="margin:12px 0 2px">Gastos</div>${outCats().map(c=>row(c.id,c)).join('')}<div class="eyebrow" style="margin:12px 0 2px">Receitas</div>${inCats().map(c=>row(c.id,c)).join('')}<div class="eyebrow" style="margin:12px 0 2px">Outros</div>${row('_none',cat(''))}`,
+     {saveLabel:'Aplicar',onSave:d=>{state.f.cats=[...S.cats.map(c=>c.id),'_none'].filter(id=>d['c_'+id]==='on');render()}});
+    document.querySelectorAll('#overlay [data-pick]').forEach(b=>b.onclick=()=>document.querySelectorAll('#overlay input[type=checkbox]').forEach(x=>x.checked=b.dataset.pick==='1'))},
+  rmcat:t=>{state.f.cats=state.f.cats.filter(x=>x!==t.dataset.id);render()},
+  clrcats:()=>{state.f.cats=[];render()},
   demoinv:()=>{demoInv();render();toast('Exemplo de investimentos carregado')},
   newgoal:()=>openGoal({}),
   editgoal:t=>openGoal(S.inv.goals.find(g=>g.id===t.dataset.id)),
